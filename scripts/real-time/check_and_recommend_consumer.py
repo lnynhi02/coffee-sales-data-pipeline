@@ -2,15 +2,15 @@
 # SCRIPT: Check Order Eligibility and Recommend Product
 # =======================================================================
 # Purpose:
-#  - Automate real-time product suggestions for diamond customers using
-#   bank transfer payments using ACB bank by processing order events and generating
-#   personalized discount offers.
+#   - Consume messages from Kafka topic 'order_ready_for_checking'
+#   - Check eligibility for diamond-tier customers using ACB bank transfers
+#   - Recommend random product with discount offers if conditions are met
 # =======================================================================
+
 import random
 import logging
 import multiprocessing
 from pathlib import Path
-from typing import Iterable
 
 import redis
 from kafka import KafkaProducer
@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 redis_static = redis.Redis(host="localhost", port=6379, db=0, decode_responses=True)
 redis_dynamic = redis.Redis(host="localhost", port=6379, db=1, decode_responses=True)
 
-def is_order_eligible(order_id: str) -> bool:
+def is_order_eligible(order_id: str, customer_id: int, payment_method_id: int) -> bool:
     """
     Check if an order is eligible for product recommendation based on:
         - Payment method is bank transfer (ACB)
@@ -38,13 +38,6 @@ def is_order_eligible(order_id: str) -> bool:
         Tuple of (eligibility boolean, customer_id if eligible else None)
     """
 
-    order_info = redis_dynamic.hgetall(f"order:{order_id}")
-    if not order_info:
-        logger.warning(f"[ELIGIBILITY_FAIL] Order {order_id}: missing from Redis cache")
-        return False
-    
-    customer_id = order_info.get("customer_id")
-    payment_method_id = order_info.get("payment_method_id")
     if not customer_id or not payment_method_id:
         logger.warning(f"[ELIGIBILITY_FAIL] Order {order_id}: missing customer_id or payment_method_id")
         return False
@@ -58,7 +51,7 @@ def is_order_eligible(order_id: str) -> bool:
     return True
 
 
-def product_recommendation(exclude_ids: Iterable[str]) -> dict:
+def product_recommendation(exclude_ids: list[str]) -> dict:
     """
     Randomly select a product from Redis static cache excluding products in exclude_ids.
 
@@ -82,41 +75,27 @@ def product_recommendation(exclude_ids: Iterable[str]) -> dict:
 
 
 def process_message(message, producer: KafkaProducer):
-    """
-    Process a Kafka message representing one item in an order:
-        - Wait until all items are received
-        - Check eligibility
-        - Suggest a new product (excluding already ordered ones)
-        - Send Kafka messages for suggestion and confirmation
-    """
+    order_payload = message.value
+    order_id = order_payload["order_id"]
+    customer_id = order_payload["customer_id"]
+    payment_method_id = order_payload["payment_method_id"]
+    ordered_product_ids = order_payload["product_ids"]
     
-    order_detail_payload = message.value.get("payload")["after"]
-    order_id = order_detail_payload["order_id"]
-    product_id = order_detail_payload["product_id"]
-
-    # --- Track number of received products and store ordered product IDs ---
-    current_count = redis_dynamic.incr(f"message_count:{order_id}")
-    redis_dynamic.expire(f"message_count:{order_id}", 90)
-    redis_dynamic.sadd(f"ordered_products:{order_id}", product_id)
-    redis_dynamic.expire(f"ordered_products:{order_id}", 90)
-
-    order_info = redis_dynamic.hgetall(f"order:{order_id}")
-    num_product_ordered = int(order_info.get("num_products", 0))
-    
-    # --- Wait for all items in the order ---
-    if current_count != num_product_ordered:
+    if redis_dynamic.get(f"order_status:{order_id}") == "completed":
         return
-    
-    logger.info(f"[PROCESS_START] Processing completed order {order_id} with {num_product_ordered} items")
-    if not is_order_eligible(order_id):
-        redis_dynamic.set(f"order_status:{order_id}", "completed")
+
+    #  --- Start eligibility check for recommendation ---
+    # If order does not meet criteria, mark as completed and skip recommendation
+    logger.info(f"[PROCESS_START] Checking eligibility for order {order_id}")
+    if not is_order_eligible(order_id, customer_id, payment_method_id):
+        redis_dynamic.set(f"order_status:{order_id}", "completed", ex=100)
         logger.info(f"[PROCESS_END] Order {order_id} marked completed without recommendation")
         return
 
-    exclude_product_ids = redis_dynamic.smembers(f"ordered_products:{order_id}")
-    exclude_product_ids = [pid for pid in exclude_product_ids]
+    # --- Order passed eligibility checks (diamond tier + ACB bank transfer) ---
+    # Proceed to find a recommendation
+    exclude_product_ids = [pid for pid in ordered_product_ids]
     suggested_product = product_recommendation(exclude_ids=exclude_product_ids)
-
     if not suggested_product:
         logger.info(f"[RECOMMEND] Order {order_id}: no suitable product found for recommendation")
         redis_dynamic.set(f"order_status:{order_id}", "completed")
@@ -141,7 +120,8 @@ def process_message(message, producer: KafkaProducer):
         "quantity": quantity,
         "unit_price": unit_price,
         "discount_percent": discount_percent,
-        "subtotal": subtotal
+        "subtotal": subtotal,
+        "is_suggestion": True
     })
 
     producer.send("order_suggestion_accepted", {
@@ -154,17 +134,17 @@ def process_message(message, producer: KafkaProducer):
     })
     
     # --- Mark order as completed ---
-    redis_dynamic.set(f"order_status:{order_id}", "completed")
+    redis_dynamic.set(f"order_status:{order_id}", "completed", ex=100)
     logger.info(f"[PROCESS_END] Order {order_id} marked completed with recommendation")
 
 
-def consumer_worker(worker_id: int):
+def recommendation_engine_worker(worker_id: int):
     bootstrap_server = ["localhost:29092", "localhost:29093"]
     kafka_client = KafkaHandler(bootstrap_server)
     producer = kafka_client.get_producer()
     consumer = kafka_client.get_consumer(
-        topic="mysql.coffee_shop.order_details",
-        group_id="recommendation_group"
+        topic="order_ready_for_checking",
+        group_id="recommendation_engine"
     )
 
     try:
@@ -175,6 +155,8 @@ def consumer_worker(worker_id: int):
                     process_message(message, producer)
     except KeyboardInterrupt:
         logger.info("Received shutdown signal. Exiting gracefully...")
+    except Exception as e:
+        logger.info("Error processing message:", e)
     finally:
         consumer.close()
         producer.flush()
@@ -182,12 +164,13 @@ def consumer_worker(worker_id: int):
         logger.info("Kafka consumer closed.")
         logger.info("Kafka producer closed.")
 
+
 def main() -> None:
-    num_workers = 3
+    num_workers = 2
     processes = []
 
     for i in range(num_workers):
-        p = multiprocessing.Process(target=consumer_worker, args=(i,))
+        p = multiprocessing.Process(target=recommendation_engine_worker, args=(i,))
         p.start()
         processes.append(p)
 

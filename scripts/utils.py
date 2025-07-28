@@ -1,6 +1,9 @@
 import os
-from dotenv import load_dotenv
 from pathlib import Path
+from dotenv import load_dotenv
+
+from minio import Minio
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 dotenv_path = BASE_DIR / ".env"
@@ -13,3 +16,13 @@ def get_mysql_config():
         "host": os.getenv("MYSQL_HOST"),
         "database": os.getenv("MYSQL_DATABASE"),
     }
+
+def check_minio_has_data(bucket, prefix) -> bool:
+    client = Minio(
+        "minio:9000",
+        access_key="minioadmin",
+        secret_key="minioadmin",
+        secure=False
+    )
+
+    return any(client.list_objects(bucket, prefix=prefix, recursive=True))
