@@ -112,7 +112,7 @@ TABLES['order_details'] = (
     "   `quantity` int NOT NULL," \
     "   `discount_percent` int NOT NULL DEFAULT 0," \
     "   `subtotal` int NOT NULL," \
-    "   `is_suggestion` BOOLEAN NOT NULL DEFAULT FALSE," \
+    "   `is_recommended` BOOLEAN NOT NULL DEFAULT FALSE," \
     "   CONSTRAINT `order_details_fk_1` FOREIGN KEY (`order_id`)" \
     "       REFERENCES `orders` (`id`) ON DELETE CASCADE," \
     "   CONSTRAINT `order_details_fk_2` FOREIGN KEY (`product_id`)" \

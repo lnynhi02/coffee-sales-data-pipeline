@@ -106,11 +106,11 @@ class POSSimulator:
 
                     for product_id, quantity, subtotal in ordered_items:
                         cursor.execute("""
-                            INSERT INTO order_details (order_id, product_id, quantity, subtotal, is_suggestion)
+                            INSERT INTO order_details (order_id, product_id, quantity, subtotal, is_recommended)
                             VALUES (%s, %s, %s, %s, %s)
                         """, (order_id, product_id, quantity, subtotal, False))
                         # cursor.execute("""
-                        #     INSERT INTO stg_order_details (order_id, product_id, quantity, subtotal, is_suggestion)
+                        #     INSERT INTO stg_order_details (order_id, product_id, quantity, subtotal, is_recommended)
                         #     VALUES (%s, %s, %s, %s, %s)
                         # """, (order_id, product_id, quantity, subtotal, False))
 
