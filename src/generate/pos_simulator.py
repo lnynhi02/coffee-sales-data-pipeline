@@ -67,8 +67,8 @@ class POSSimulator:
         cursor.execute("""
             UPDATE customers 
             SET tier = %s, updated_at = NOW() 
-            WHERE id = %s
-        """, (new_tier, customer_id))
+            WHERE id = %s AND tier <> %s
+        """, (new_tier, customer_id, new_tier))
 
     def _create_order(self, cursor, order_id, timestamp, customer_id, store_id, payment_method_id, num_products):
         cursor.execute("""
