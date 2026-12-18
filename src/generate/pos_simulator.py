@@ -2,12 +2,12 @@ import time
 import random
 import threading
 from faker import Faker
-from datetime import datetime
+from datetime import datetime, timezone
 
 from src.utils.db_helper import *
 from src.utils.log_handler import *
 
-logger = setup_logger(service_name="order_generator", branch="generator")
+# logger = setup_logger(service_name="order_generator", branch="generator")
 fake = Faker()
 
 class POSSimulator:
@@ -92,7 +92,7 @@ class POSSimulator:
 
             while not self.stop_event.is_set():
                 order_id = fake.uuid4()
-                timestamp = datetime.now()
+                timestamp = datetime.now(timezone.utc)
                 customer_id = random.randint(1, 2000000)
                 store_id = random.randint(1, 1000)
                 payment_method_id = random.randint(1, 12)
