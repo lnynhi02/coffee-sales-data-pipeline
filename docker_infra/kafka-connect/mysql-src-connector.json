@@ -9,7 +9,7 @@
         "database.server.id": "101",
         "topic.prefix": "mysql",
         "database.include.list": "coffee_shop",
-        "table.include.list": "coffee_shop.order_details, coffee_shop.orders",
+        "table.include.list": "coffee_shop.order_details, coffee_shop.orders, coffee_shop.products, coffee_shop.customers, coffee_shop.payment_method",
         "message.key.columns": "coffee_shop.order_details:order_id",
         "schema.history.internal.kafka.bootstrap.servers": "kafka-1:9092,kafka-2:9092,kafka-3:9092",
         "schema.history.internal.kafka.topic": "schemahistory.coffee_shop",
