@@ -22,7 +22,10 @@ import mysql.connector
 from mysql.connector import errorcode
 
 from src.utils.db_helper import get_mysql_config
+from src.utils.log_handler import setup_logger
 from src.utils.paths import DATA_DIR
+
+logger = setup_logger(service="bootstrap", component="load_reference_data")
 
 DATA_SEEDS = DATA_DIR / "seeds"
 
@@ -37,19 +40,21 @@ def connect_database(user, password, host, database):
             allow_local_infile=True
         )
     except mysql.connector.Error as err:
+        meta = {"host": host, "database": database, "errno": err.errno}
         if err.errno == errorcode.ER_ACCESS_DENIED_ERROR:
-            print("Something is wrong with your username and password")
+            logger.error("Wrong MySQL username or password", extra={"event": "DB_CONNECT_FAILED", "meta": meta})
         elif err.errno == errorcode.ER_BAD_DB_ERROR:
-            print("Database does not exist.")
+            logger.error("Database does not exist", extra={"event": "DB_CONNECT_FAILED", "meta": meta})
         else:
-            print(err)
+            logger.exception("Failed to connect to MySQL", extra={"event": "DB_CONNECT_FAILED", "meta": meta})
+        logger.complete()
         sys.exit(1)
     else:
-        print("Connect to database successfully!")
+        logger.info("Connected to MySQL", extra={"event": "DB_CONNECTED", "meta": {"host": host, "database": database}})
         return conn
     
-def load_data_to_table(cursor, table_name, csv_path):
-    """Load CSV files to tables."""
+def load_data_to_table(cursor, table_name, csv_path) -> bool:
+    """Load CSV files to tables. Return True if the load succeeded."""
     csv_path_str = csv_path.replace("\\", "/")
 
     load_query = f"""
@@ -59,15 +64,32 @@ def load_data_to_table(cursor, table_name, csv_path):
     ENCLOSED BY '"'
     LINES TERMINATED BY '\\n'
     IGNORE 1 ROWS
+    SET updated_at = CURRENT_TIMESTAMP;
     """
-    # SET updated_at = CURRENT_TIMESTAMP;
 
     try:
         cursor.execute(load_query)
     except mysql.connector.Error as err:
-        print(f"Error loading data to {table_name}: {err.msg}")
-    else:
-        print(f"Data loaded into {table_name} from {csv_path}")
+        logger.error(
+            "Failed to load CSV into table",
+            extra={
+                "event": "TABLE_LOAD_FAILED",
+                "meta": {"table": table_name, "csv": csv_path, "errno": err.errno, "error": err.msg}
+            }
+        )
+        return False
+
+    # LOAD DATA silently truncates or converts bad values and only reports them as warnings
+    level = "WARNING" if cursor.warning_count else "INFO"
+    logger.log(
+        level,
+        "Loaded CSV into table",
+        extra={
+            "event": "TABLE_LOADED",
+            "meta": {"table": table_name, "csv": csv_path, "rows": cursor.rowcount, "warnings": cursor.warning_count}
+        }
+    )
+    return True
 
 def main():
     # Configuration to connect to MySQL database
@@ -85,12 +107,26 @@ def main():
         'customers': str(DATA_SEEDS / 'customers.csv'),
         'customer_points': str(DATA_SEEDS / 'customer_points.csv'),
     }
+    logger.info("Start loading reference data", extra={"event": "LOAD_STARTED", "meta": {"tables": list(tables_and_files)}})
+
+    failed = []
     for table, csv_path in tables_and_files.items():
-        load_data_to_table(cursor, table, csv_path)
+        if not load_data_to_table(cursor, table, csv_path):
+            failed.append(table)
 
     conn.commit()
     cursor.close()
     conn.close()
+
+    logger.log(
+        "WARNING" if failed else "SUCCESS",
+        "Finished loading reference data",
+        extra={
+            "event": "LOAD_FINISHED",
+            "meta": {"loaded": len(tables_and_files) - len(failed), "failed_tables": failed}
+        }
+    )
+    logger.complete()
 
 
 if __name__ == "__main__":

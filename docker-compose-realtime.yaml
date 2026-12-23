@@ -262,12 +262,14 @@ services:
       dockerfile: ./docker_infra/flink/Dockerfile
     container_name: flink-jobmanager
     ports:
-      - "8081:9081"
+      - "8081:8081"
     command: jobmanager
     environment:
     - |
       FLINK_PROPERTIES=
       jobmanager.rpc.address: flink-jobmanager
+    volumes:
+      - ./src/streaming/flink:/opt/flink/job
     networks:
       - myNetwork
 
@@ -282,8 +284,10 @@ services:
     environment:
       - |
         FLINK_PROPERTIES=
-        jobmanager.rpc.address: jobmanager
+        jobmanager.rpc.address: flink-jobmanager
         taskmanager.numberOfTaskSlots: 10
+    volumes:
+      - ./src/streaming/test:/opt/flink/job
     networks:
       - myNetwork
 
