@@ -19,6 +19,7 @@ def get_mysql_config():
 @contextmanager
 def get_conn_cursor(host, user, password, database):
     conn = mysql.connector.connect(
+        use_pure=True,
         host=host,
         user=user,
         password=password,
