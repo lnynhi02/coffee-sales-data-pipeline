@@ -19,6 +19,9 @@ import mysql.connector
 from mysql.connector import errorcode
 
 from src.utils.db_helper import get_mysql_config
+from src.utils.log_handler import setup_logger
+
+logger = setup_logger(service="bootstrap", component="create_table")
 
 MYSQL_CONFIG = get_mysql_config()
 
@@ -127,31 +130,54 @@ def connect_database():
     try:
         conn = mysql.connector.connect(**MYSQL_CONFIG)
     except mysql.connector.Error as err:
+        meta = {"host": MYSQL_CONFIG["host"], "database": MYSQL_CONFIG["database"], "errno": err.errno}
         if err.errno == errorcode.ER_ACCESS_DENIED_ERROR:
-            print("Something is wrong with your username and password")
+            logger.error("Wrong MySQL username or password", extra={"event": "DB_CONNECT_FAILED", "meta": meta})
         elif err.errno == errorcode.ER_BAD_DB_ERROR:
-            print("Database does not exist")
+            logger.error("Database does not exist", extra={"event": "DB_CONNECT_FAILED", "meta": meta})
         else:
-            print(err)
+            logger.exception("Failed to connect to MySQL", extra={"event": "DB_CONNECT_FAILED", "meta": meta})
+        logger.complete()
         sys.exit(1)
     else:
-        print("Connect to database successfully!")
+        logger.info(
+            "Connected to MySQL",
+            extra={"event": "DB_CONNECTED", "meta": {"host": MYSQL_CONFIG["host"], "database": MYSQL_CONFIG["database"]}}
+        )
         return conn
 
 def create_table(cursor):
     """Create tables in MySQl database."""
+    created, existed, failed = [], [], []
     for table_name in TABLES:
         table_description = TABLES[table_name]
         try:
-            print(f"Creating table {table_name}: ", end='')
             cursor.execute(table_description)
         except mysql.connector.Error as err:
             if err.errno == errorcode.ER_TABLE_EXISTS_ERROR:
-                print("already exists.")
+                existed.append(table_name)
+                logger.info("Table already exists", extra={"event": "TABLE_EXISTS", "meta": {"table": table_name}})
             else:
-                print(err.msg)
+                failed.append(table_name)
+                logger.error(
+                    "Failed to create table",
+                    extra={
+                        "event": "TABLE_CREATE_FAILED",
+                        "meta": {"table": table_name, "errno": err.errno, "error": err.msg}
+                    }
+                )
         else:
-            print("OK")
+            created.append(table_name)
+            logger.info("Table created", extra={"event": "TABLE_CREATED", "meta": {"table": table_name}})
+
+    logger.log(
+        "WARNING" if failed else "SUCCESS",
+        "Finished creating tables",
+        extra={
+            "event": "CREATE_TABLES_FINISHED",
+            "meta": {"created": created, "existed": existed, "failed": failed}
+        }
+    )
 
 def main():
     conn = connect_database()
@@ -161,6 +187,7 @@ def main():
     finally:
         conn.close()
         cursor.close()
+        logger.complete()
         
 
 if __name__ == "__main__":
