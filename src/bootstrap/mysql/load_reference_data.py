@@ -59,6 +59,7 @@ def load_data_to_table(cursor, table_name, csv_path):
     ENCLOSED BY '"'
     LINES TERMINATED BY '\\n'
     IGNORE 1 ROWS
+    SET updated_at = CURRENT_TIMESTAMP;
     """
     # SET updated_at = CURRENT_TIMESTAMP;
 
