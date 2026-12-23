@@ -5,15 +5,31 @@ from faker import Faker
 from datetime import datetime, timezone
 
 from src.utils.db_helper import *
-from src.utils.log_handler import *
+from src.utils.log_handler import setup_logger
 
-# logger = setup_logger(service_name="order_generator", branch="generator")
+logger = setup_logger(service="generator", component="order_generator")
 fake = Faker()
+
+STATS_INTERVAL_S = 10
 
 class POSSimulator:
     def __init__(self, num_threads=1):
         self.num_threads = num_threads
         self.stop_event = threading.Event()
+        self.stats_lock = threading.Lock()
+        self.total_created = 0
+        self.total_failed = 0
+
+    def _count(self, success: bool):
+        with self.stats_lock:
+            if success:
+                self.total_created += 1
+            else:
+                self.total_failed += 1
+
+    def _snapshot(self):
+        with self.stats_lock:
+            return self.total_created, self.total_failed
 
     def _get_conn_cursor(self):
         cfg = get_mysql_config()
@@ -115,39 +131,82 @@ class POSSimulator:
                         # """, (order_id, product_id, quantity, subtotal, False))
 
                     conn.commit()
-                    logger.success(
+                    self._count(success=True)
+                    logger.debug(
                         "New order created",
-                        extra={"event": "ORDER_CREATED", "order_id": order_id}
+                        extra={
+                            "event": "ORDER_CREATED",
+                            "order_id": order_id,
+                            "meta": {
+                                "thread_id": thread_id,
+                                "customer_id": customer_id,
+                                "num_products": len(ordered_items),
+                                "total_amount": total_amount
+                            }
+                        }
                     )
-                except Exception as e:
-                    logger.error(
+                except Exception:
+                    self._count(success=False)
+                    logger.exception(
                         "Failed to create order",
                         extra={
                             "event": "ORDER_CREATE_FAILED",
                             "order_id": order_id,
-                            "meta": {
-                                "error": str(e)
-                            }
+                            "meta": {"thread_id": thread_id}
                         }
                     )
                     conn.rollback()
                 time.sleep(0.01)
     
     def run(self):
+        logger.info(
+            "POS simulator started",
+            extra={"event": "SIMULATOR_STARTED", "meta": {"num_threads": self.num_threads}}
+        )
         threads = []
         for i in range(self.num_threads):
             t = threading.Thread(target=self._generate_orders, args=(i,))
             t.start()
             threads.append(t)
 
+        last_report = time.monotonic()
+        last_created, last_failed = 0, 0
         try:
             while any(t.is_alive() for t in threads):
                 time.sleep(1)
+
+                now = time.monotonic()
+                if now - last_report >= STATS_INTERVAL_S:
+                    created, failed = self._snapshot()
+                    logger.info(
+                        "Order stats",
+                        extra={
+                            "event": "ORDER_STATS",
+                            "meta": {
+                                "created": created - last_created,
+                                "failed": failed - last_failed,
+                                "rate_per_s": round((created - last_created) / (now - last_report), 1),
+                                "total_created": created,
+                                "total_failed": failed
+                            }
+                        }
+                    )
+                    last_report, last_created, last_failed = now, created, failed
         except KeyboardInterrupt:
-            print("Stopping all threads...")
+            logger.info("Stopping all threads...", extra={"event": "SIMULATOR_STOPPING"})
             self.stop_event.set()
             for t in threads:
                 t.join()
+
+        total_created, total_failed = self._snapshot()
+        logger.info(
+            "POS simulator stopped",
+            extra={
+                "event": "SIMULATOR_STOPPED",
+                "meta": {"total_created": total_created, "total_failed": total_failed}
+            }
+        )
+        logger.complete()
 
 
 if __name__ == "__main__":
