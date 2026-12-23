@@ -84,6 +84,7 @@ TABLES["customer_points"] = (
     "   `total_points` INT DEFAULT 0," \
     "   `total_spent` DECIMAL(10,2) DEFAULT 0," \
     "   `updated_at` DATETIME," \
+    "   PRIMARY KEY (`customer_id`)," \
     "   CONSTRAINT `customer_points_fk_1` FOREIGN KEY (`customer_id`)" \
     "       REFERENCES `customers` (`id`) ON DELETE CASCADE" \
     ") ENGINE=InnoDB"
