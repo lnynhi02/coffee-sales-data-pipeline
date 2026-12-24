@@ -42,7 +42,8 @@ def main():
 
     (
         env.from_source(recommendations_source, WatermarkStrategy.no_watermarks(), "product-recommendations")
-        .map(lambda message: mark_recommendation_status(json.loads(message)), output_type=Types.PICKLED_BYTE_ARRAY())
+        .map(lambda message: json.loads(message), output_type=Types.PICKLED_BYTE_ARRAY())
+        .map(lambda record: mark_recommendation_status(record))
         .map(lambda record: json.dumps(record, ensure_ascii=False), output_type=Types.STRING())
         .sink_to(kafka_string_sink(PRODUCT_RECOMMENDATIONS_STATUS_TOPIC))
     )
