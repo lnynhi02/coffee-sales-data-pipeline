@@ -77,7 +77,7 @@ PAYMENT_METHOD_DDL = f"""
 """
 
 ORDERS_ELIGIBLE_DDL = f"""
-    CREATE TABLE orders_eligible (
+    CREATE TABLE eligible_orders (
         order_id STRING,
         order_created_at BIGINT,
         customer_id INT,
@@ -122,7 +122,7 @@ def main() -> None:
     for ddl in (ORDERS_DDL, ORDER_DETAILS_DDL, CUSTOMERS_DDL, PAYMENT_METHOD_DDL, ORDERS_ELIGIBLE_DDL):
         table_env.execute_sql(ddl)
 
-    table_env.sql_query(ORDERS_ELIGIBLE_QUERY).execute_insert("orders_eligible").wait()
+    table_env.sql_query(ORDERS_ELIGIBLE_QUERY).execute_insert("eligible_orders").wait()
 
 
 if __name__ == "__main__":

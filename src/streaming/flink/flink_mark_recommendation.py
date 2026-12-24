@@ -1,9 +1,9 @@
 """
 Flink job 3/3: simulate the customer's answer to each product recommendation.
 
-Reads recommendations from PRODUCT_RECOMMENDATIONS_TOPIC, marks each one as
+Reads recommendations from ORDER_RECOMMENDATIONS, marks each one as
 'accepted' or 'refused' at random, and writes the result to
-PRODUCT_RECOMMENDATIONS_STATUS_TOPIC.
+ORDER_RECOMMENDATION_RESPONSES.
 
     ./bin/flink run --python job/flink_mark_recommendation.py --pyFiles job/flink_common.py
 """
@@ -17,8 +17,8 @@ from pyflink.datastream import StreamExecutionEnvironment
 from pyflink.datastream.connectors.kafka import KafkaOffsetsInitializer
 
 from flink_common import (
-    PRODUCT_RECOMMENDATIONS_STATUS_TOPIC,
-    PRODUCT_RECOMMENDATIONS_TOPIC,
+    ORDER_RECOMMENDATION_RESPONSES,
+    ORDER_RECOMMENDATIONS,
     consumer_group,
     kafka_source,
     kafka_string_sink,
@@ -38,7 +38,7 @@ def main():
     env = StreamExecutionEnvironment.get_execution_environment()
 
     recommendations_source = kafka_source(
-        PRODUCT_RECOMMENDATIONS_TOPIC, consumer_group(JOB_NAME, PRODUCT_RECOMMENDATIONS_TOPIC),
+        ORDER_RECOMMENDATIONS, consumer_group(JOB_NAME, ORDER_RECOMMENDATIONS),
         KafkaOffsetsInitializer.earliest(), SimpleStringSchema(),
     )
 
@@ -47,7 +47,7 @@ def main():
         .map(lambda message: json.loads(message), output_type=Types.PICKLED_BYTE_ARRAY())
         .map(lambda record: mark_recommendation_status(record))
         .map(lambda record: json.dumps(record, ensure_ascii=False), output_type=Types.STRING())
-        .sink_to(kafka_string_sink(PRODUCT_RECOMMENDATIONS_STATUS_TOPIC))
+        .sink_to(kafka_string_sink(ORDER_RECOMMENDATION_RESPONSES))
     )
 
     env.execute(JOB_NAME)

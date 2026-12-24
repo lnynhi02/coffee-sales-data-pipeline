@@ -7,7 +7,7 @@ Flink job 2/3: recommend a discounted product for each completed eligible order.
 2. Keep the product catalog from the MySQL CDC topic in broadcast state.
 3. For each completed order, pick a random product the customer did not order,
    apply a random discount, and write the suggestion to
-   PRODUCT_RECOMMENDATIONS_TOPIC.
+   ORDER_RECOMMENDATIONS.
 
     ./bin/flink run --python job/flink_recommend_product.py --pyFiles job/flink_common.py
 """
@@ -25,7 +25,7 @@ from pyflink.datastream.state import MapStateDescriptor, ValueStateDescriptor
 from flink_common import (
     CDC_PRODUCTS_TOPIC,
     ORDERS_ELIGIBLE_TOPIC,
-    PRODUCT_RECOMMENDATIONS_TOPIC,
+    ORDER_RECOMMENDATIONS,
     consumer_group,
     kafka_source,
     kafka_string_sink,
@@ -194,7 +194,7 @@ def main():
     (
         recommendations
         .map(lambda record: json.dumps(record, ensure_ascii=False), output_type=Types.STRING())
-        .sink_to(kafka_string_sink(PRODUCT_RECOMMENDATIONS_TOPIC))
+        .sink_to(kafka_string_sink(ORDER_RECOMMENDATIONS))
     )
 
     env.execute(JOB_NAME)

@@ -7,7 +7,7 @@ client and by the Python workers on the TaskManagers:
     ./bin/flink run --python job/<job>.py --pyFiles job/flink_common.py
 
 Naming conventions:
-    - topics:          snake_case, plural nouns (e.g. product_recommendations)
+    - topics:          snake_case, plural nouns (e.g. order_recommendations)
     - consumer groups: "<job-name>.<topic>", built by consumer_group()
 """
 
@@ -31,13 +31,13 @@ CDC_PAYMENT_METHOD_TOPIC = "mysql.coffee_shop.payment_method"
 CDC_PRODUCTS_TOPIC = "mysql.coffee_shop.products"
 
 # Topics written by the Flink jobs, in pipeline order.
-ORDERS_ELIGIBLE_TOPIC = "orders_eligible"                                 # check-order-eligible
-PRODUCT_RECOMMENDATIONS_TOPIC = "product_recommendations"                 # recommend-product
-PRODUCT_RECOMMENDATIONS_STATUS_TOPIC = "product_recommendations_status"   # mark-recommendation
+ORDERS_ELIGIBLE_TOPIC = "eligible_orders"                                 # check-order-eligible
+ORDER_RECOMMENDATIONS = "order_recommendations"                 # recommend-product
+ORDER_RECOMMENDATION_RESPONSES = "order_recommendation_responses"   # mark-recommendation
 
 
 def consumer_group(job_name: str, topic: str) -> str:
-    """Consumer group id for one topic read by one job, e.g. 'monitor-order.orders_eligible'."""
+    """Consumer group id for one topic read by one job, e.g. 'monitor-order.eligible_orders'."""
     return f"{job_name}.{topic}"
 
 
