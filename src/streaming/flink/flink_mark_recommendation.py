@@ -8,6 +8,7 @@ PRODUCT_RECOMMENDATIONS_STATUS_TOPIC.
     ./bin/flink run --python job/flink_mark_recommendation.py --pyFiles job/flink_common.py
 """
 
+import time
 import json
 import random
 
@@ -29,6 +30,7 @@ ACCEPT_RATE = 0.8
 
 def mark_recommendation_status(recommendation: dict) -> dict:
     recommendation["recommendation_status"] = "accepted" if random.random() < ACCEPT_RATE else "refused"
+    recommendation["status_marked_at"] = time.time_ns() // 1_000_000
     return recommendation
 
 

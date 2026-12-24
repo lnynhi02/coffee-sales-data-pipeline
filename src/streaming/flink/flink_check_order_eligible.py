@@ -79,11 +79,13 @@ PAYMENT_METHOD_DDL = f"""
 ORDERS_ELIGIBLE_DDL = f"""
     CREATE TABLE orders_eligible (
         order_id STRING,
+        order_created_at BIGINT,
         customer_id INT,
         customer_tier STRING,
         payment_method_id INT,
         num_products INT,
         ordered_products_id ARRAY<STRING>,
+        eligible_checked_at BIGINT,
         PRIMARY KEY (order_id) NOT ENFORCED
     ) WITH ({upsert_kafka_json_options(ORDERS_ELIGIBLE_TOPIC)})
 """
@@ -91,11 +93,13 @@ ORDERS_ELIGIBLE_DDL = f"""
 ORDERS_ELIGIBLE_QUERY = f"""
     SELECT
         o.id AS order_id,
+        o.`timestamp` AS order_created_at,
         c.id AS customer_id,
         c.tier AS customer_tier,
         pm.id AS payment_method_id,
         o.num_products,
-        ARRAY_AGG(od.product_id) AS ordered_products_id
+        ARRAY_AGG(od.product_id) AS ordered_products_id,
+        UNIX_TIMESTAMP() * 1000 AS eligible_checked_at
     FROM orders o
     JOIN order_details od
         ON od.order_id = o.id
@@ -105,7 +109,7 @@ ORDERS_ELIGIBLE_QUERY = f"""
         ON pm.id = o.payment_method_id
     WHERE c.tier = '{ELIGIBLE_TIER}'
       AND pm.bank = '{ELIGIBLE_BANK}'
-    GROUP BY o.id, c.id, c.tier, pm.id, o.num_products
+    GROUP BY o.id, o.`timestamp`, c.id, c.tier, pm.id, o.num_products
 """
 
 

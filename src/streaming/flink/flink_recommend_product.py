@@ -14,6 +14,7 @@ Flink job 2/3: recommend a discounted product for each completed eligible order.
 
 import json
 import random
+import time
 
 from pyflink.common import ByteArraySchema, SimpleStringSchema, Types, WatermarkStrategy
 from pyflink.datastream import BroadcastProcessFunction, StreamExecutionEnvironment
@@ -142,6 +143,7 @@ class RecommendProduct(BroadcastProcessFunction):
 
         yield {
             "order_id": order["order_id"],
+            "order_created_at": order["order_created_at"],
             "customer_id": order["customer_id"],
             "customer_tier": order["customer_tier"],
             "recommend_product_id": product["product_id"],
@@ -150,6 +152,7 @@ class RecommendProduct(BroadcastProcessFunction):
             "recommend_product_discount_percent": discount_percent,
             "recommend_product_subtotal": subtotal,
             "is_recommended": True,
+            "recommended_at": time.time_ns() // 1_000_000
         }
 
 
